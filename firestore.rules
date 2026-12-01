@@ -1,0 +1,26 @@
+rules_version = '2';
+// Prototype rules (no login system): anyone may CREATE records, nobody may edit or delete them.
+// Paste into Firebase console -> Firestore Database -> Rules -> Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Student profiles: create + change preferred language only; never readable from the browser.
+    match /users/{uid} {
+      allow read: if false;
+      allow create: if request.resource.data.keys().hasOnly(['uid', 'name', 'age', 'gender', 'theme', 'lang', 'createdAt'])
+                    && request.resource.data.theme in ['blue', 'purple']
+                    && request.resource.data.lang in ['ar', 'en'];
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lang'])
+                    && request.resource.data.lang in ['ar', 'en'];
+      allow delete: if false;
+    }
+
+    // Friction events: append-only, readable by the evaluator panel.
+    match /friction_logs/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.eventType in ['input_error', 'dwell_exceeded', 'high_contrast_on']
+                    && request.resource.data.detail.size() < 300;
+      allow update, delete: if false;
+    }
+  }
+}

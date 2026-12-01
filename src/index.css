@@ -1,0 +1,94 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------- Design tokens (space-separated RGB so Tailwind can add alpha) ---------- */
+:root,
+[data-theme='blue'] {
+  --brand: 37 99 235;
+  --brand-dark: 29 78 216;
+  --soft: 219 234 254;
+  --on-brand: 255 255 255;
+  --bg: 244 247 252;
+  --card: 255 255 255;
+  --fg: 15 23 42;
+  --muted: 82 96 117;
+  --line: 214 222 235;
+  --danger: 200 30 30;
+  --ok: 21 128 61;
+}
+[data-theme='purple'] {
+  --brand: 124 58 237;
+  --brand-dark: 109 40 217;
+  --soft: 237 233 254;
+  --bg: 248 245 255;
+  --line: 224 216 244;
+}
+
+/* ---------- High-contrast mode (auto-triggered or manual) ----------
+   Toggled by adding the class "hc" to <html>. Pure black/white/yellow,
+   all text >= 7:1 (WCAG AAA). Overrides both themes. */
+html.hc {
+  --brand: 255 221 0;
+  --brand-dark: 255 255 255;
+  --soft: 32 32 32;
+  --on-brand: 0 0 0;
+  --bg: 0 0 0;
+  --card: 0 0 0;
+  --fg: 255 255 255;
+  --muted: 235 235 235;
+  --line: 255 255 255;
+  --danger: 255 140 140;
+  --ok: 110 255 140;
+}
+html.hc .card,
+html.hc .input,
+html.hc .btn-ghost,
+html.hc .chip {
+  border-width: 2px;
+}
+html[lang='ar'] body {
+  font-family: 'Tajawal', ui-sans-serif, system-ui, 'Segoe UI', Tahoma, sans-serif;
+}
+html.hc body {
+  font-size: 1.05rem;
+}
+
+body {
+  @apply bg-bg text-fg antialiased;
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  transition: background-color 0.3s, color 0.3s;
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-3 font-semibold transition duration-200 focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply bg-brand text-onBrand hover:bg-brandDark active:scale-[0.98];
+  }
+  .btn-ghost {
+    @apply border border-line bg-card text-fg hover:bg-soft;
+  }
+  .card {
+    @apply rounded-2xl border border-line bg-card p-4 shadow-sm;
+  }
+  .input {
+    @apply w-full rounded-xl border border-line bg-card px-3 py-3 text-fg placeholder:text-muted focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/30;
+  }
+  .chip {
+    @apply inline-flex min-h-[40px] items-center rounded-full border border-line bg-card px-3 py-1.5 text-sm font-medium text-fg transition hover:bg-soft focus-visible:outline focus-visible:outline-4 focus-visible:outline-brand;
+  }
+  .chip-on {
+    @apply border-brand bg-brand text-onBrand hover:bg-brandDark;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
