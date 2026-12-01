@@ -18,6 +18,16 @@ const getSessionId = () => {
   }
 };
 
+// Evaluator tools (friction log panel, HCI mapping) stay hidden from students unless the URL has ?debug=1.
+// Logging itself always runs silently in the background.
+const DEBUG = (() => {
+  try {
+    return new URLSearchParams(window.location.search).get('debug') === '1';
+  } catch {
+    return false;
+  }
+})();
+
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 
@@ -47,7 +57,10 @@ export function AppProvider({ children }) {
   const [themeGender, setThemeGender] = useState('male');
   const [favorites, setFavorites] = useState(() => safeGet('wdiwtb_favs', []));
   const [quizResult, setQuizResult] = useState(null);
-  const [simResult, setSimResult] = useState(null);
+  const [simResults, setSimResults] = useState({}); // { [simId]: result }, one entry per finished simulation
+  const [seen, setSeen] = useState({ results: false, summary: false }); // journey progress flags
+  const markSeen = useCallback((k) => setSeen((s) => (s[k] ? s : { ...s, [k]: true })), []);
+  const saveSimResult = useCallback((r) => setSimResults((m) => ({ ...m, [r.simId]: r })), []);
 
   // ---------- language (English / Arabic with RTL) ----------
   const [lang, setLangState] = useState(() => {
@@ -96,7 +109,8 @@ export function AppProvider({ children }) {
   const logout = () => {
     setUser(null);
     setQuizResult(null);
-    setSimResult(null);
+    setSimResults({});
+    setSeen({ results: false, summary: false });
     reset('welcome');
   };
   const toggleFavorite = (id) =>
@@ -128,9 +142,17 @@ export function AppProvider({ children }) {
     setCounts(c);
   }, []);
 
+  // Silent, capped on-device copy of every event (last 200) so evaluators can inspect it even without Firebase.
+  const storedLogRef = useRef(null);
   const logEvent = useCallback((e) => {
     const snap = { ...countsRef.current };
     const now = new Date();
+    if (!storedLogRef.current) storedLogRef.current = safeGet('wdiwtb_friction_log', []);
+    storedLogRef.current = [
+      ...storedLogRef.current,
+      { ts: now.toISOString(), sessionId: sessionRef.current, userId: userRef.current?.uid || userRef.current?.name || null, lang: langRef.current, errorsSoFar: snap.errors, hesitationsSoFar: snap.hesitations, ...e },
+    ].slice(-200);
+    safeSet('wdiwtb_friction_log', storedLogRef.current);
     setLog((l) => [
       ...l,
       { id: l.length + 1, time: now.toLocaleTimeString('en-GB'), errorsSoFar: snap.errors, hesitationsSoFar: snap.hesitations, ...e },
@@ -227,7 +249,7 @@ export function AppProvider({ children }) {
       user, users, registerUser, login, logout,
       themeGender, setThemeGender, theme,
       favorites, toggleFavorite,
-      quizResult, setQuizResult, simResult, setSimResult,
+      quizResult, setQuizResult, simResults, saveSimResult, seen, markSeen, debug: DEBUG,
       settings, setSettings,
       log, setLog, counts, logEvent, registerFriction, reportError, resetAdaptive,
       panelOpen, setPanelOpen,
@@ -237,7 +259,7 @@ export function AppProvider({ children }) {
       remoteLog, remoteStatus, sessionId: sessionRef.current,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [remoteLog, remoteStatus, lang, screen, stack.length, user, users, themeGender, theme, favorites, quizResult, simResult, settings, log, counts, panelOpen, contrastMode, highContrast, autoFired, notice]
+    [remoteLog, remoteStatus, lang, screen, stack.length, user, users, themeGender, theme, favorites, quizResult, simResults, seen, settings, log, counts, panelOpen, contrastMode, highContrast, autoFired, notice]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

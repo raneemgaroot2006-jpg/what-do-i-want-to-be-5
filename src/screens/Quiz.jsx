@@ -35,11 +35,14 @@ export default function Quiz() {
   return (
     <section className="space-y-4">
       {!narrowed && (
-        <div aria-hidden="true" className="flex gap-1">
+        <div
+          role="progressbar" aria-label={t('quiz.progress', { n: Math.round((i / QUESTIONS.length) * 100) })}
+          aria-valuemin={0} aria-valuemax={QUESTIONS.length} aria-valuenow={i} className="flex gap-1"
+        >
           {QUESTIONS.map((x, k) => <span key={x.id} className={`h-2 flex-1 rounded-full ${k <= i ? 'bg-brand' : 'bg-line'}`} />)}
         </div>
       )}
-      <p className="text-sm font-semibold text-muted">{t('quiz.qOf', { i: i + 1, n: QUESTIONS.length })}</p>
+      <p className="text-sm font-semibold text-muted">{t('quiz.qOf', { i: i + 1, n: QUESTIONS.length })}{!narrowed && <> · <span className="font-medium">{t(`quiz.enc${i}`)}</span></>}</p>
 
       {narrowed && <FocusBanner onExit={() => { setShowAll(true); ping(); }} />}
       {narrowed && <p role="status" className="text-sm">{t('quiz.narrow')}</p>}

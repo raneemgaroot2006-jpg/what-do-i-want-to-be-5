@@ -1,7 +1,10 @@
+import { useEffect } from 'react';
 import { useApp } from '../context/AppContext';
+import Journey from '../components/Journey';
 
 export default function Results() {
-  const { quizResult, go, t, getC } = useApp();
+  const { user, quizResult, go, markSeen, t, getC } = useApp();
+  useEffect(() => { if (quizResult) markSeen('results'); }, [quizResult, markSeen]);
   if (!quizResult) {
     return (
       <div className="card space-y-3 text-center">
@@ -14,7 +17,11 @@ export default function Results() {
 
   return (
     <section className="space-y-4">
-      <h2 className="text-xl font-bold">{t('res.top')}</h2>
+      <div>
+        <p className="text-sm font-semibold text-brand">🎉 {t('res.cheer', { name: user.name })}</p>
+        <h2 className="text-2xl font-extrabold">{t('res.top')}</h2>
+        <p className="text-muted">{t('res.intro')}</p>
+      </div>
       <ol className="space-y-3">
         {top.map((r, idx) => {
           const c = getC(r.id);
@@ -34,11 +41,14 @@ export default function Results() {
           );
         })}
       </ol>
+      <Journey />
+      <p className="font-bold">{t('res.next')}</p>
       <div className="grid gap-2 sm:grid-cols-2">
-        <button className="btn btn-primary" onClick={() => go('sim')}>{t('res.sim')}</button>
+        <button className="btn btn-primary sm:col-span-2" onClick={() => go('sims')}>{t('res.sim')}</button>
         <button className="btn btn-ghost" onClick={() => go('chat', { ask: t('chip.suit') })}>{t('res.ask')}</button>
         <button className="btn btn-ghost" onClick={() => go('compare')}>{t('res.compare')}</button>
         <button className="btn btn-ghost" onClick={() => go('report')}>{t('res.report')}</button>
+        <button className="btn btn-ghost" onClick={() => go('quiz')}>{t('res.retake')}</button>
       </div>
     </section>
   );

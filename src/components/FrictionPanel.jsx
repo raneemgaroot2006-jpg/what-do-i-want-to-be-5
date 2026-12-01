@@ -5,10 +5,11 @@ const TYPE_STYLE = {
   error: 'bg-soft',
   'auto-contrast': 'bg-soft',
   manual: 'bg-soft',
+  choice: 'bg-soft',
 };
 const TYPE_LABEL = {
   dwell: '⏱ DWELL', dwell_exceeded: '⏱ DWELL', error: '⚠ ERROR', input_error: '⚠ ERROR',
-  'auto-contrast': '◐ AUTO-CONTRAST', high_contrast_on: '◐ AUTO-CONTRAST', manual: '✋ MANUAL',
+  'auto-contrast': '◐ AUTO-CONTRAST', high_contrast_on: '◐ AUTO-CONTRAST', manual: '✋ MANUAL', choice: '🧪 SIM CHOICE',
 };
 const STATUS = {
   off: 'Local only (Firebase not configured)',

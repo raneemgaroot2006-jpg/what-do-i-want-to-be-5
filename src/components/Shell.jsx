@@ -13,6 +13,7 @@ const NO_NAV = ['welcome', 'login', 'signup', 'quiz', 'sim'];
 
 export default function Shell({ children }) {
   const { screen, go, back, reset, user, highContrast, toggleContrast, panelOpen, setPanelOpen, log, notice, setNotice, setContrast, t, lang, setLang } = useApp();
+  const { debug } = useApp();
   const [hciOpen, setHciOpen] = useState(false);
   const showNav = user && !NO_NAV.includes(screen.name);
   const canBack = screen.name !== 'welcome' && screen.name !== 'home';
@@ -24,7 +25,7 @@ export default function Shell({ children }) {
         {t('skip')}
       </a>
 
-      <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-line bg-bg/95 px-3 py-2 backdrop-blur">
+      <header className="sticky top-0 z-30 flex print:hidden items-center gap-2 border-b border-line bg-bg/95 px-3 py-2 backdrop-blur">
         {canBack ? (
           <button className="btn btn-ghost !min-h-[40px] !px-3 !py-1" onClick={back} aria-label={t('back')}>{t('arrow.back')}</button>
         ) : (
@@ -48,16 +49,21 @@ export default function Shell({ children }) {
           <span aria-hidden="true">◐</span>
           <span className="sr-only">{t('contrast.aria', { state: highContrast ? t('on') : t('off') })}</span>
         </button>
-        <button className="btn btn-ghost !min-h-[40px] !px-3 !py-1 text-sm" onClick={() => setHciOpen(true)} aria-haspopup="dialog">
-          {t('hci.short')} <span className="hidden sm:inline">{t('hci.long')}</span>
-        </button>
-        <button
-          className={`btn !min-h-[40px] !px-3 !py-1 text-sm ${panelOpen ? 'btn-primary' : 'btn-ghost'}`}
-          onClick={() => setPanelOpen(!panelOpen)}
-          aria-pressed={panelOpen}
-        >
-          {t('log')}{log.length > 0 && <span className="rounded-full bg-brand px-1.5 text-xs text-onBrand">{log.length}</span>}
-        </button>
+        {/* Evaluator tools: only rendered with ?debug=1 so students see a clean product UI */}
+        {debug && (
+          <>
+            <button className="btn btn-ghost !min-h-[40px] !px-3 !py-1 text-sm" onClick={() => setHciOpen(true)} aria-haspopup="dialog">
+              {t('hci.short')} <span className="hidden sm:inline">{t('hci.long')}</span>
+            </button>
+            <button
+              className={`btn !min-h-[40px] !px-3 !py-1 text-sm ${panelOpen ? 'btn-primary' : 'btn-ghost'}`}
+              onClick={() => setPanelOpen(!panelOpen)}
+              aria-pressed={panelOpen}
+            >
+              {t('log')}{log.length > 0 && <span className="rounded-full bg-brand px-1.5 text-xs text-onBrand">{log.length}</span>}
+            </button>
+          </>
+        )}
       </header>
 
       {/* Announced to screen readers when the interface adapts by itself */}
@@ -78,7 +84,7 @@ export default function Shell({ children }) {
       </main>
 
       {showNav && (
-        <nav aria-label={t('nav.aria')} className="fixed inset-x-0 bottom-0 z-30 mx-auto grid w-full max-w-2xl grid-cols-4 border-t border-line bg-card">
+        <nav aria-label={t('nav.aria')} className="fixed inset-x-0 bottom-0 z-30 mx-auto grid w-full max-w-2xl grid-cols-4 border-t border-line bg-card print:hidden">
           {NAV.map((n) => (
             <button
               key={n.name}
@@ -93,8 +99,8 @@ export default function Shell({ children }) {
         </nav>
       )}
 
-      <FrictionPanel />
-      <HciModal open={hciOpen} onClose={() => setHciOpen(false)} />
+      {debug && <FrictionPanel />}
+      {debug && <HciModal open={hciOpen} onClose={() => setHciOpen(false)} />}
     </div>
   );
 }

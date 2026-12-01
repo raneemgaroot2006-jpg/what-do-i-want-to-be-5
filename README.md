@@ -1,6 +1,16 @@
-# What Do I Want to Be? – Adaptive Career Guidance (Phase 3)
+# What Do I Want to Be? – Career guidance for students
 
-A bilingual (English / Arabic with full RTL) React + Vite + Tailwind prototype that helps students find a suitable career through an interest quiz, a hands-on simulation, career information, a canned-response AI advisor, and an interface that **adapts to the user's hesitation and errors**. Blue theme for boys, purple for girls.
+A bilingual (English / Arabic with full RTL) React + Vite + Tailwind app that helps students discover a suitable career:
+
+**Sign up → Interest quiz → Career matches → Hands-on career simulation → Personal career card**
+
+- 5-question interest quiz with progress bar and encouraging micro-copy
+- Ranked career recommendations (match %)
+- **5 interactive career simulations** (3–4 decisions each, instant feedback, skill breakdown and fit score):
+  Doctor · Software / AI Engineer · Architect / Civil Engineer · Graphic / UX Designer · Entrepreneur / Business Manager
+- Personal **career card**: top matches, simulation fit scores, strongest skills, next steps (printable / save as PDF)
+- Career explorer, comparison, favourites and a keyword-based career advisor chat
+- Blue theme for boys, purple for girls; English / العربية switch at any time
 
 ## Run it
 
@@ -10,46 +20,44 @@ npm run dev        # http://localhost:5173
 npm run build      # production build in /dist
 ```
 
-Deploy: push to GitHub, import the repo in **Vercel** (framework preset: Vite, no config needed) or Netlify (build `npm run build`, publish `dist`).
+Deploy: push to GitHub and import the repo in **Vercel** (framework preset: Vite) or Netlify (build `npm run build`, publish `dist`).
 
-Demo accounts: `demo` (blue) / `sara` (purple), password `Demo@12345`. Or create your own on the Sign-up screen.
+Create your own account on the Sign-up screen (or use the built-in test accounts listed in the debug view below).
 
-## Tech stack
-React 18, Vite 5, Tailwind CSS 3 (colours driven by CSS variables). No router or UI-builder libraries; every adaptive feature is hand-coded.
+## Adaptive UX (works silently under the hood)
 
-## Where the adaptive logic lives
-
-| File | Role |
+| Feature | Where |
 | :-- | :-- |
-| `src/hooks/useCognitiveLoad.js` | `useCognitiveLoad` (form fields: focus/blur/keydown/change listeners, dwell timer, per-field error attempts, Focus Mode) and `useTaskDwell` (quiz / simulation hesitation) |
-| `src/context/AppContext.jsx` | Friction log store, error/hesitation counters, **auto high-contrast rule**, manual Auto/On/Off override, theme switch |
-| `src/components/FrictionPanel.jsx` | Real-time Friction Log overlay (toggle with the **Log** button) |
-| `src/components/Field.jsx` | Accessible input: `aria-invalid`, `aria-describedby`, `role="alert"`, hint bubble |
-| `src/components/PasswordChecklist.jsx` | Live red/green rule checklist (> 8 chars, uppercase, special char) |
-| `src/i18n/strings.js` | English + Arabic dictionary; `t('key', {vars})` from `useApp()` |
-| `src/data/*.js` | Careers, quiz and chat data, each with Arabic text (`ar` fields) |
-| `src/index.css` | `html.hc` high-contrast tokens and blue/purple theme tokens |
+| Hesitation / error sensing in forms (`useCognitiveLoad`) | `src/hooks/useCognitiveLoad.js` |
+| Dwell sensing in quiz and every simulation step (`useTaskDwell`) | `src/hooks/useCognitiveLoad.js`, `src/screens/Quiz.jsx`, `src/screens/Simulation.jsx` |
+| Focus Mode (hide extras, narrow choices, show hint) | `src/components/FocusBanner.jsx` + screens |
+| Auto high-contrast (3 errors or 2 hesitations) with manual Auto/On/Off | `src/context/AppContext.jsx`, `src/index.css` |
+| Event logging (`logEvent`) to memory, `localStorage` (`wdiwtb_friction_log`, last 200) and optional Firestore | `src/context/AppContext.jsx`, `src/services/db.js` |
 
-### Default thresholds (editable live in the Friction Log panel)
-- **Hesitation / dwell:** 6 s idle on a field (or no answer on a quiz question) – set to 3 s for demos.
-- **Auto high-contrast:** 3 failed attempts **or** 2 hesitation events.
-- **Focus Mode:** any hesitation, or 2+ errors in one form.
+Students never see logs or tables. Evaluators can open the app with **`?debug=1`** to reveal the Log panel, the HCI mapping table, the adaptive-state card in Profile and the demo-account hint (`demo` blue / `sara` purple, password `Demo@12345`).
 
+## Adding or editing a simulation
 
+All simulations live in `src/data/simulations.js`. Every text is an `[English, Arabic]` pair; each option scores `p: 2` (best), `1` or `0`. Add an object to `SIMS` with 3–4 `steps` and it appears automatically in the picker, results and career card. Map it to careers with `careers: [...]` and to a quiz category with `category`.
 
-## Bonus: Firebase Firestore (optional)
+## Optional: Firebase Firestore
 
 1. Create a Firebase project, add a **Web app**, and enable **Firestore Database**.
 2. Copy `.env.example` to `.env` and paste your config values.
 3. Firestore Console → Rules → paste `firestore.rules` → Publish.
-4. `npm install && npm run dev`. The Friction Log panel header turns to **“Live from Firestore (latest 40)”**.
-5. On Vercel/Netlify add the same `VITE_FIREBASE_*` variables in the project settings before deploying.
+4. `npm install && npm run dev`.
 
-Collections: `users` (profile + `theme` + `lang`, never the password) and `friction_logs` (`input_error`, `dwell_exceeded`, `high_contrast_on`). Without `.env` the app runs on localStorage only. Ready-to-paste report text: `FIREBASE_REPORT_SECTION.md`.
+Collections: `users` (profile + `theme` + `lang`, never the password) and `friction_logs` (`input_error`, `dwell_exceeded`, `high_contrast_on`). Without `.env` the app runs on localStorage only.
+On Vercel/Netlify add the same `VITE_FIREBASE_*` variables in the project settings before deploying.
 
-## Honest limitations
-- Passwords are stored in plain text in `localStorage` (never sent to Firestore) because there is no backend (prototype only).
-- Chat is canned keyword-matching (no LLM), as the brief allows.
-- The Friction Log overlay is intentionally English-only (evaluator tool); everything else is bilingual. Switch language with the **English / العربية** button in the header (the app also starts in Arabic if the browser language is Arabic).
+## Project documents
+
+`docs/` holds the course report material: `PROMPT_LOG.md`, `EVALUATION_NOTES.md` (HCI mapping + demo script) and `FIREBASE_REPORT_SECTION.md`.
+
+## Known limitations
+
+- Passwords are stored in plain text in `localStorage` (never sent to Firestore) because there is no backend. Prototype only.
+- The advisor chat uses canned keyword matching (no LLM).
+- Account, quiz and simulation results are kept in memory for the session; refreshing the page signs you out.
 - Arabic font (Tajawal) loads from Google Fonts; offline it falls back to the system Arabic font.
 - Salaries and outlook text are illustrative, not official statistics.

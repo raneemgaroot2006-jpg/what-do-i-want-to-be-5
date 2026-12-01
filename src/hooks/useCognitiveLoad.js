@@ -95,16 +95,20 @@ export function useCognitiveLoad(formId, { errorLimit = 2 } = {}) {
 }
 
 /**
- * useTaskDwell: hesitation for non-input tasks (quiz question, simulation).
+ * useTaskDwell: hesitation for non-input tasks (quiz question, simulation step).
  * Fires once per taskId when nothing happens for dwellMs. Call ping() on any user action.
+ * Options: { paused } stops the timer (e.g. while the student reads feedback);
+ *          { factor } multiplies the threshold for text-heavy tasks (default 1).
  */
-export function useTaskDwell(taskId, label) {
+export function useTaskDwell(taskId, label, { paused = false, factor = 1 } = {}) {
   const { settings, logEvent, registerFriction } = useApp();
   const [hesitating, setHesitating] = useState(false);
   const [tick, setTick] = useState(0);
+  const waitMs = settings.dwellMs * factor;
 
   useEffect(() => {
     setHesitating(false);
+    if (paused) return undefined;
     const t = setTimeout(() => {
       setHesitating(true);
       registerFriction('hesitation');
@@ -112,12 +116,12 @@ export function useTaskDwell(taskId, label) {
         type: 'dwell',
         form: taskId,
         field: label,
-        detail: `Dwell time exceeded: no action for ${settings.dwellMs / 1000}s`,
+        detail: `Dwell time exceeded: no action for ${waitMs / 1000}s`,
       });
-    }, settings.dwellMs);
+    }, waitMs);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [taskId, tick, settings.dwellMs]);
+  }, [taskId, tick, waitMs, paused]);
 
   return { hesitating, ping: () => setTick((n) => n + 1) };
 }

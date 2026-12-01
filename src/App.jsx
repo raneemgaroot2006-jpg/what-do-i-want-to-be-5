@@ -8,6 +8,7 @@ import Careers from './screens/Careers';
 import CareerDetail from './screens/CareerDetail';
 import Quiz from './screens/Quiz';
 import Results from './screens/Results';
+import Sims from './screens/Sims';
 import Simulation from './screens/Simulation';
 import SimResult from './screens/SimResult';
 import Chat from './screens/Chat';
@@ -18,7 +19,7 @@ import Report from './screens/Report';
 
 const SCREENS = {
   welcome: Welcome, login: Login, signup: Signup, home: Home, careers: Careers, career: CareerDetail,
-  quiz: Quiz, results: Results, sim: Simulation, simResult: SimResult, chat: Chat,
+  quiz: Quiz, results: Results, sims: Sims, sim: Simulation, simResult: SimResult, chat: Chat,
   compare: Compare, favorites: Favorites, profile: Profile, report: Report,
 };
 

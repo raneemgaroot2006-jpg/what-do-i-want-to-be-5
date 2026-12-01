@@ -5,7 +5,7 @@ import Field from '../components/Field';
 import FocusBanner from '../components/FocusBanner';
 
 export default function Login() {
-  const { go, reset, login, t } = useApp();
+  const { go, reset, login, debug, t } = useApp();
   const cog = useCognitiveLoad('login');
   const [f, setF] = useState({ name: '', password: '' });
   const [formError, setFormError] = useState(''); // translation key
@@ -62,7 +62,7 @@ export default function Login() {
             {t('login.new')}{' '}
             <button type="button" className="font-semibold text-brand underline" onClick={() => go('signup')}>{t('login.create')}</button>
           </p>
-          <p dir="auto" className="rounded-xl border border-dashed border-line p-3 text-center text-xs text-muted">{t('login.demo')}</p>
+          {debug && <p dir="auto" className="rounded-xl border border-dashed border-line p-3 text-center text-xs text-muted">{t('login.demo')}</p>}
         </>
       )}
     </form>

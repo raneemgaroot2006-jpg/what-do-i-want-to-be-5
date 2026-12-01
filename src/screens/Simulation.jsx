@@ -1,118 +1,188 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { useTaskDwell } from '../hooks/useCognitiveLoad';
+import { getSim, tx } from '../data/simulations';
 import FocusBanner from '../components/FocusBanner';
 
-const TOTAL_SECONDS = 180;
-// Correct order is the array order; the screen shows a shuffled copy. Code stays LTR in both languages.
-const LINES = [
-  'def average(numbers):',
-  '    total = 0',
-  '    for n in numbers:',
-  '        total += n',
-  '    return total / len(numbers)',
-];
+const LETTERS = { en: ['A', 'B', 'C', 'D'], ar: ['أ', 'ب', 'ج', 'د'] };
+const ICON = { 2: '✅', 1: '👍', 0: '⚠️' };
 
-const shuffle = () => {
-  let arr;
-  do {
-    arr = LINES.map((_, i) => i).sort(() => Math.random() - 0.5);
-  } while (arr.every((v, i) => v === i));
-  return arr;
-};
-const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+/**
+ * One interactive career simulation (3-4 decision steps, instant feedback, fit score).
+ * Friction sensing: useTaskDwell watches every step; choices and completion go through logEvent.
+ */
+export default function Simulation({ params }) {
+  const { go, back, reset, saveSimResult, logEvent, t, lang } = useApp();
+  const sim = getSim(params?.id);
 
-export default function Simulation() {
-  const { go, reset, setSimResult, reportError, t } = useApp();
-  const [order, setOrder] = useState(shuffle);
-  const [left, setLeft] = useState(TOTAL_SECONDS);
-  const [wrong, setWrong] = useState(0);
-  const [msg, setMsg] = useState('');
-  const doneRef = useRef(false);
-  const { hesitating, ping } = useTaskDwell('simulation', 'Code ordering');
+  const [started, setStarted] = useState(false);
+  const [i, setI] = useState(0);
+  const [picked, setPicked] = useState(null); // index of the chosen option on this step
+  const [choices, setChoices] = useState([]); // [{ idx, p }] one per finished step
+  const [showAll, setShowAll] = useState(false);
+  const t0 = useRef(0); // mission start
+  const stepT0 = useRef(0); // current step start
+  const feedbackRef = useRef(null);
 
-  const firstWrong = useMemo(() => order.findIndex((v, i) => v !== i), [order]);
-  const helping = wrong >= 2 || hesitating; // adaptive hint level
+  const step = sim?.steps[i];
+  const enTitle = step ? tx(step.title, 'en') : '';
+  // Scenarios are text-heavy, so allow 2.5x the normal dwell threshold; pause while reading feedback.
+  const { hesitating, ping } = useTaskDwell(`sim-${sim?.id}-step${i + 1}`, enTitle, {
+    paused: !started || picked !== null,
+    factor: 2.5,
+  });
 
-  const finish = (solved, wrongNow = wrong) => {
-    if (doneRef.current) return;
-    doneRef.current = true;
-    const correct = order.filter((v, i) => v === i).length;
-    setSimResult({ solved, correct, total: LINES.length, secondsUsed: TOTAL_SECONDS - left, wrongChecks: wrongNow });
+  useEffect(() => {
+    if (picked !== null && feedbackRef.current?.scrollIntoView) feedbackRef.current.scrollIntoView({ block: 'nearest' });
+  }, [picked]);
+
+  if (!sim) {
+    return (
+      <div className="card space-y-3 text-center">
+        <p>{t('simr.start')}</p>
+        <button className="btn btn-primary" onClick={() => { reset('home'); go('sims'); }}>{t('sims.title')}</button>
+      </div>
+    );
+  }
+
+  const total = sim.steps.length;
+  const last = i === total - 1;
+  const narrowed = hesitating && !showAll && picked === null;
+  // Hick's Law adaptation: after hesitation hide the riskiest option (keeps 2 of 3).
+  const visible = step.options.map((o, idx) => ({ o, idx })).filter(({ o }) => !narrowed || o.p !== 0);
+  const best = step.options.find((o) => o.p === 2);
+  const pickedOpt = picked !== null ? step.options[picked] : null;
+
+  const begin = () => {
+    t0.current = Date.now();
+    stepT0.current = Date.now();
+    setStarted(true);
+    logEvent({ type: 'choice', form: `sim-${sim.id}`, field: 'start', detail: `Started simulation "${tx(sim.title, 'en')}"` });
+  };
+
+  const choose = (idx) => {
+    if (picked !== null) return;
+    const opt = step.options[idx];
+    const secs = Math.round((Date.now() - stepT0.current) / 1000);
+    setPicked(idx);
+    setChoices((c) => [...c, { idx, p: opt.p }]);
+    ping();
+    logEvent({
+      type: 'choice',
+      form: `sim-${sim.id}`,
+      field: `step ${i + 1}: ${enTitle}`,
+      detail: `Chose option ${idx + 1} (${opt.p}/2 points) after ${secs}s${hesitating ? ' (after hesitation)' : ''}`,
+    });
+  };
+
+  const finish = (all) => {
+    const points = all.reduce((a, c) => a + c.p, 0);
+    const percent = Math.round((points / (total * 2)) * 100);
+    const skills = {};
+    sim.steps.forEach((s, k) => { skills[s.skill] = Math.round(((all[k]?.p ?? 0) / 2) * 100); });
+    const seconds = Math.max(1, Math.round((Date.now() - t0.current) / 1000));
+    saveSimResult({ simId: sim.id, points, max: total * 2, percent, skills, choices: all, seconds });
+    logEvent({ type: 'choice', form: `sim-${sim.id}`, field: 'result', detail: `Completed with ${percent}% fit in ${seconds}s` });
     reset('home');
-    go('simResult');
+    go('simResult', { id: sim.id });
   };
 
-  // Countdown
-  useEffect(() => {
-    const timer = setInterval(() => setLeft((s) => s - 1), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  useEffect(() => {
-    if (left <= 0) finish(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [left]);
-
-  const move = (idx, dir) => {
-    const j = idx + dir;
-    if (j < 0 || j >= order.length) return;
-    const next = [...order];
-    [next[idx], next[j]] = [next[j], next[idx]];
-    setOrder(next);
-    setMsg(t(dir < 0 ? 'sim.movedUp' : 'sim.movedDown', { n: j + 1 }));
-    ping();
+  const next = () => {
+    if (picked === null) return;
+    if (last) return finish(choices);
+    setI(i + 1);
+    setPicked(null);
+    setShowAll(false);
+    stepT0.current = Date.now();
   };
 
-  const check = () => {
-    ping();
-    if (firstWrong === -1) return finish(true);
-    const n = wrong + 1;
-    setWrong(n);
-    reportError('simulation', 'Code ordering', `Wrong order submitted (attempt ${n})`);
-    setMsg(t('sim.notQuite', { c: order.filter((v, i) => v === i).length, t: LINES.length }));
-  };
+  // ---------- intro ----------
+  if (!started) {
+    return (
+      <section className="space-y-5 text-center">
+        <div aria-hidden="true" className="mx-auto flex h-24 w-24 items-center justify-center rounded-3xl bg-brand text-5xl shadow-lg">{sim.icon}</div>
+        <h2 className="text-2xl font-extrabold">{tx(sim.title, lang)}</h2>
+        <p className="mx-auto max-w-md text-lg">{tx(sim.intro, lang)}</p>
+        <p className="text-sm text-muted">{t('sim.how', { n: total })}</p>
+        <div className="flex flex-col gap-2">
+          <button className="btn btn-primary" onClick={begin}>{t('sim.start')} {t('arrow.next')}</button>
+          <button className="btn btn-ghost" onClick={back}>{t('sim.quit')}</button>
+        </div>
+      </section>
+    );
+  }
 
-  // Screen readers get time updates only at key moments (a ticking live region would be noisy).
-  const announce = [120, 60, 30, 10].includes(left) ? t('sim.left', { n: left }) : '';
+  // ---------- decision step ----------
+  const done = picked !== null ? i + 1 : i;
+  const letters = LETTERS[lang] || LETTERS.en;
 
   return (
     <section className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-lg font-bold">{t('sim.title')}</h2>
-        <div role="timer" dir="ltr" aria-label={t('sim.timeLeft')} className={`rounded-xl border-2 px-3 py-1 font-mono text-xl font-bold ${left <= 30 ? 'border-danger text-danger' : 'border-brand'}`}>
-          {fmt(Math.max(left, 0))}
-        </div>
+        <h2 className="flex items-center gap-2 text-lg font-bold"><span aria-hidden="true">{sim.icon}</span>{tx(sim.title, lang)}</h2>
+        <button className="btn btn-ghost !min-h-[36px] !px-3 !py-1 text-sm" onClick={back}>{t('sim.quit')}</button>
       </div>
-      <p className="text-sm text-muted">{t('sim.desc')}</p>
 
-      {helping && <FocusBanner onExit={() => { setWrong(0); ping(); }} />}
-      {helping && (
+      <div>
+        <div
+          role="progressbar" aria-label={t('sim.progress')} aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}
+          className="flex gap-1"
+        >
+          {sim.steps.map((s, k) => <span key={s.skill} className={`h-2 flex-1 rounded-full ${k < done ? 'bg-brand' : k === i ? 'bg-brand/40' : 'bg-line'}`} />)}
+        </div>
+        <p className="mt-1 text-sm font-semibold text-muted">{t('sim.step', { i: i + 1, n: total })} · {tx(step.title, lang)}</p>
+      </div>
+
+      {hesitating && picked === null && <FocusBanner onExit={() => { setShowAll(true); ping(); }} />}
+      {hesitating && picked === null && (
         <p role="status" className="animate-pop rounded-xl border border-brand bg-soft p-3 text-sm">
-          💡 <strong>{t('sim.hint')}</strong>{' '}
-          {firstWrong === -1 ? t('sim.ok') : t('sim.should', { n: firstWrong + 1, hint: t(`sim.h${firstWrong}`) })}
+          💡 <strong>{t('sim.hint')}</strong> {tx(step.hint, lang)}
+          {narrowed && <span className="mt-1 block">{t('sim.narrow')}</span>}
         </p>
       )}
 
-      <ol className="space-y-2" aria-label={t('sim.lines')}>
-        {order.map((lineIdx, pos) => {
-          const highlight = helping && pos === firstWrong;
+      <fieldset className="space-y-3">
+        <legend className="mb-3 text-xl font-bold">{tx(step.scenario, lang)}</legend>
+        <p className="sr-only">{t('sim.choose')}</p>
+        {visible.map(({ o, idx }) => {
+          const on = picked === idx;
+          const locked = picked !== null;
           return (
-            <li key={lineIdx} className={`flex items-center gap-2 rounded-xl border-2 p-2 transition ${highlight ? 'border-brand ring-4 ring-brand/30' : 'border-line'} ${helping && pos !== firstWrong ? 'opacity-60' : ''}`}>
-              <span aria-hidden="true" className="w-5 text-center text-sm text-muted">{pos + 1}</span>
-              <code dir="ltr" className="flex-1 overflow-x-auto whitespace-pre text-start font-mono text-sm">{LINES[lineIdx]}</code>
-              <button className="btn btn-ghost !min-h-[40px] !px-3 !py-1" onClick={() => move(pos, -1)} disabled={pos === 0} aria-label={t('sim.moveUp', { n: pos + 1 })}>↑</button>
-              <button className="btn btn-ghost !min-h-[40px] !px-3 !py-1" onClick={() => move(pos, 1)} disabled={pos === order.length - 1} aria-label={t('sim.moveDown', { n: pos + 1 })}>↓</button>
-            </li>
+            <button
+              key={idx}
+              type="button"
+              onClick={() => choose(idx)}
+              disabled={locked && !on}
+              aria-pressed={on}
+              className={`flex min-h-[56px] w-full items-center gap-3 rounded-xl border-2 p-3 text-start transition focus-visible:outline focus-visible:outline-4 focus-visible:outline-brand disabled:opacity-50 ${on ? 'border-brand bg-soft' : 'border-line hover:border-brand'} ${narrowed ? 'text-lg' : ''}`}
+            >
+              <span aria-hidden="true" className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 text-sm font-bold ${on ? 'border-brand bg-brand text-onBrand' : 'border-line'}`}>{on ? ICON[o.p] : letters[idx]}</span>
+              <span className="flex-1">{tx(o.t, lang)}</span>
+            </button>
           );
         })}
-      </ol>
+      </fieldset>
 
-      <div aria-live="polite" role="status" className="min-h-[1.5rem] text-sm">{msg} {announce}</div>
-
-      <div className="flex gap-3">
-        <button className="btn btn-ghost" onClick={() => finish(false)}>{t('sim.giveUp')}</button>
-        <button className="btn btn-primary flex-1" onClick={check}>{t('sim.check')}</button>
+      <div ref={feedbackRef} aria-live="polite" role="status">
+        {pickedOpt && (
+          <div className="card animate-pop space-y-2 border-2 border-brand">
+            <p className="flex items-center justify-between gap-2 font-bold">
+              <span><span aria-hidden="true">{ICON[pickedOpt.p]} </span>{t(`sim.f${pickedOpt.p}`)}</span>
+              <span className="chip !min-h-[28px] text-xs" dir="auto">{t('sim.pts', { n: pickedOpt.p })}</span>
+            </p>
+            <p>{tx(pickedOpt.fb, lang)}</p>
+            {pickedOpt.p !== 2 && best && (
+              <p className="rounded-lg bg-soft p-2 text-sm"><strong>{t('sim.best')}</strong> {tx(best.t, lang)}</p>
+            )}
+          </div>
+        )}
       </div>
+
+      {pickedOpt && (
+        <button className="btn btn-primary w-full" onClick={next}>
+          {last ? t('sim.finish') : `${t('sim.next')} ${t('arrow.next')}`}
+        </button>
+      )}
     </section>
   );
 }

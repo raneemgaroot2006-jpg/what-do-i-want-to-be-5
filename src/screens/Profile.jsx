@@ -1,7 +1,7 @@
 import { useApp } from '../context/AppContext';
 
 export default function Profile() {
-  const { user, logout, contrastMode, setContrast, highContrast, counts, resetAdaptive, theme, go, t } = useApp();
+  const { user, debug, logout, contrastMode, setContrast, highContrast, counts, resetAdaptive, theme, go, t } = useApp();
 
   return (
     <section className="space-y-4">
@@ -26,11 +26,13 @@ export default function Profile() {
         </div>
       </fieldset>
 
-      <div className="card text-sm">
-        <h3 className="mb-1 font-bold">{t('prof.status')}</h3>
-        <p>{t('prof.errors', { n: counts.errors })} · {t('prof.hes', { n: counts.hesitations })}</p>
-        <button className="btn btn-ghost mt-2 !min-h-[40px] text-sm" onClick={resetAdaptive}>{t('prof.reset')}</button>
-      </div>
+      {debug && (
+        <div className="card text-sm">
+          <h3 className="mb-1 font-bold">{t('prof.status')}</h3>
+          <p>{t('prof.errors', { n: counts.errors })} · {t('prof.hes', { n: counts.hesitations })}</p>
+          <button className="btn btn-ghost mt-2 !min-h-[40px] text-sm" onClick={resetAdaptive}>{t('prof.reset')}</button>
+        </div>
+      )}
 
       <div className="grid gap-2 sm:grid-cols-2">
         <button className="btn btn-ghost" onClick={() => go('favorites')}>{t('prof.favs')}</button>
