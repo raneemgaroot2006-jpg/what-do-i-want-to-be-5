@@ -29,6 +29,24 @@ const DEBUG = (() => {
 })();
 
 const Ctx = createContext(null);
+
+// ---------- session persistence (survives F5 / closing the tab) ----------
+const SESSION_KEY = 'wdiwtb_session'; // { name } of the signed-in student (never the password)
+const NAV_KEY = 'wdiwtb_nav'; // last screen stack, so a refresh keeps the student where they were
+const progressKey = (u) => `wdiwtb_progress_${String(u.name).trim().toLowerCase()}`;
+const EMPTY_PROGRESS = { quizResult: null, simResults: {}, seen: { results: false, summary: false } };
+const readProgress = (u) => ({ ...EMPTY_PROGRESS, ...safeGet(progressKey(u), {}) });
+
+/** Read once at startup: who is signed in, where they were, and their saved progress. */
+function readBoot() {
+  const session = safeGet(SESSION_KEY, null);
+  const users = safeGet('wdiwtb_users', SEED_USERS);
+  const user = session?.name ? users.find((u) => u.name.trim().toLowerCase() === session.name) || null : null;
+  if (!user) return { user: null, stack: [{ name: 'welcome', params: {} }], progress: EMPTY_PROGRESS };
+  const nav = safeGet(NAV_KEY, null);
+  const okNav = Array.isArray(nav) && nav.length > 0 && nav.every((x) => x && typeof x.name === 'string');
+  return { user, stack: okNav ? nav : [{ name: 'home', params: {} }], progress: readProgress(user) };
+}
 export const useApp = () => useContext(Ctx);
 
 // Demo accounts (plain text on purpose: this is a front-end prototype, no backend).
@@ -39,7 +57,8 @@ const SEED_USERS = [
 
 export function AppProvider({ children }) {
   // ---------- navigation (tiny state router, no extra dependency) ----------
-  const [stack, setStack] = useState([{ name: 'welcome', params: {} }]);
+  const [boot] = useState(readBoot);
+  const [stack, setStack] = useState(boot.stack);
   const screen = stack[stack.length - 1];
   const go = useCallback((name, params = {}) => {
     setStack((s) => [...s, { name, params }]);
@@ -53,12 +72,19 @@ export function AppProvider({ children }) {
 
   // ---------- user + app data ----------
   const [users, setUsers] = useState(() => safeGet('wdiwtb_users', SEED_USERS));
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(boot.user);
   const [themeGender, setThemeGender] = useState('male');
   const [favorites, setFavorites] = useState(() => safeGet('wdiwtb_favs', []));
-  const [quizResult, setQuizResult] = useState(null);
-  const [simResults, setSimResults] = useState({}); // { [simId]: result }, one entry per finished simulation
-  const [seen, setSeen] = useState({ results: false, summary: false }); // journey progress flags
+  const [quizResult, setQuizResult] = useState(boot.progress.quizResult);
+  const [simResults, setSimResults] = useState(boot.progress.simResults); // { [simId]: result }, one entry per finished simulation
+  const [seen, setSeen] = useState(boot.progress.seen); // journey progress flags
+
+  // Keep the session, the current screen and the student's progress in localStorage.
+  useEffect(() => { safeSet(SESSION_KEY, user ? { name: user.name.trim().toLowerCase() } : null); }, [user]);
+  useEffect(() => { safeSet(NAV_KEY, user ? stack.slice(-12) : null); }, [user, stack]);
+  useEffect(() => {
+    if (user) safeSet(progressKey(user), { quizResult, simResults, seen });
+  }, [user, quizResult, simResults, seen]);
   const markSeen = useCallback((k) => setSeen((s) => (s[k] ? s : { ...s, [k]: true })), []);
   const saveSimResult = useCallback((r) => setSimResults((m) => ({ ...m, [r.simId]: r })), []);
 
@@ -94,6 +120,9 @@ export function AppProvider({ children }) {
     const next = [...users.filter((x) => x.name.toLowerCase() !== u.name.toLowerCase()), profile];
     setUsers(next); // localStorage = fallback / session cache
     safeSet('wdiwtb_users', next);
+    setQuizResult(null);
+    setSimResults({});
+    setSeen({ results: false, summary: false });
     setUser(profile);
     // Cloud copy (no password): fire-and-forget so the form never waits on the network.
     const theme = u.gender === 'female' ? 'purple' : 'blue';
@@ -103,7 +132,13 @@ export function AppProvider({ children }) {
   };
   const login = (name, password) => {
     const found = users.find((u) => u.name.toLowerCase() === name.trim().toLowerCase() && u.password === password);
-    if (found) setUser(found);
+    if (found) {
+      const p = readProgress(found);
+      setQuizResult(p.quizResult);
+      setSimResults(p.simResults);
+      setSeen(p.seen);
+      setUser(found);
+    }
     return !!found;
   };
   const logout = () => {

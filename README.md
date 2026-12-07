@@ -58,6 +58,6 @@ On Vercel/Netlify add the same `VITE_FIREBASE_*` variables in the project settin
 
 - Passwords are stored in plain text in `localStorage` (never sent to Firestore) because there is no backend. Prototype only.
 - The advisor chat uses canned keyword matching (no LLM).
-- Account, quiz and simulation results are kept in memory for the session; refreshing the page signs you out.
+- The signed-in session, current screen, quiz result and simulation scores are saved in `localStorage`, so pressing F5 keeps the student signed in. Use Profile → Log out to end the session (important on shared computers). Progress is stored per student name and restored on the next login.
 - Arabic font (Tajawal) loads from Google Fonts; offline it falls back to the system Arabic font.
 - Salaries and outlook text are illustrative, not official statistics.
